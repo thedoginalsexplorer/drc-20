@@ -12,7 +12,8 @@ BRC-20 (Bitcoin) began with 4-byte tickers and later added longer ones. UniSat's
 Differences from BRC-20, stated explicitly:
 
 - DRC-20 has **no `self_mint`** option. The `self_mint` key, if present, is ignored; anyone may mint.
-- DRC-20 has **no `predeploy`** operation, no 6-byte charset restriction (only `|` is excluded) and **no activation height** per length.
+- DRC-20 has **no `predeploy`** operation and **no activation height** per length.
+- DRC-20 uses BRC-20's 6-byte charset, `A–Z a–z 0–9 -`, for **every length except 4** (1–3, 5 and 6 bytes). 4-byte tickers keep the legacy rule: any characters.
 - All ticker lengths follow the same deploy / mint / transfer rules.
 - 4-byte behavior is unchanged from the legacy 4-byte rule.
 
@@ -32,7 +33,7 @@ An inscription is a DRC-20 operation candidate when **all** hold:
 
 - content type **starts with** `text/plain` or `application/json` (so `text/plain;charset=utf-8` is accepted);
 - body is at least **40 bytes** long;
-- body is valid UTF-8 and parses as a single JSON value (the whole body; trailing garbage is invalid);
+- body is valid UTF-8 and parses as a single JSON value (the whole body; trailing garbage is invalid), as serde_json 1.x parses it with default settings: a lone surrogate escape (`"\ud800"`), a number that overflows f64 (`1e400`) or nesting deeper than 127 anywhere in the body, ignored fields included, makes it invalid; a duplicated key keeps its last value;
 - `"p"` is the string `"drc-20"` (exact, lowercase);
 - `"op"` is the string `"deploy"`, `"mint"` or `"transfer"` (exact, lowercase);
 - every field the operation requires is a JSON **string**.
@@ -42,10 +43,13 @@ Unknown extra fields are ignored. Numbers must be written as strings (`"max":"21
 ### 3.1 Ticker
 
 - `tick` is measured in **UTF-8 bytes** exactly as inscribed (no trimming): **1 ≤ length ≤ 6**.
-- The character `|` is not allowed (the indexer uses it as a key separator).
-- There are no other character restrictions. Spaces and non-ASCII characters are allowed if the byte length fits.
+- **4-byte tickers: any characters**, exactly as in the legacy 4-byte index. That includes `|`, spaces and non-ASCII characters (`ébc`, `DOG|`, `||||`).
+- **1–3, 5 and 6 byte tickers: only `A–Z`, `a–z`, `0–9` and `-`** (BRC-20's 6-byte charset). Any other character makes the operation invalid, and an invalid deploy reserves nothing.
+- Why the charset: with 4 bytes, a lookalike of a 4-letter ticker cannot exist, because `DOGI` already uses all 4 bytes and any copy with a Cyrillic `о`, a fullwidth `ｏ` or a zero-width space is 5 or 6 bytes. Accepting any characters at 5 and 6 bytes would let anyone mint a fake `DOGI`, `DOGE` or `PEPE`. More than half of the 100 most-held 5-byte and 6-byte tickers in the 1–6 byte replay are such lookalikes or carry invisible characters.
+- `|` is a separator in the indexer's storage keys. 4-byte ticks that contain it are kept by escaping it in the key (or keying on the hex of the canonical form); it is a storage detail, not a protocol rule.
 - Ticks are **case-insensitive**, including Unicode letters: the canonical form is `lowercase(tick)` followed by ASCII-uppercase. For example `φOG` and `ΦOG` are one token, and `dogi` / `DOGI` / `DogI` are one token (`DOGI`).
 - Every operation uses the canonical form; the token page and API fold the looked-up tick the same way.
+- A 4-byte tick and a tick of another length are **never the same token**, even when their canonical forms match. The Kelvin sign `K` (U+212A, 3 bytes) lowercases to ASCII `k`, so `Ka` (4 bytes) and `KA` (2 bytes) both fold to `KA`. The storage key includes the length class (4 bytes or not), so neither can erase the other.
 
 ### 3.2 Amounts
 
@@ -124,8 +128,9 @@ Implementation note (edge case): in the live block hook, a transfer inscription 
 
 - **Genesis / first inscription height: 4,600,000.** The indexer reads every block from this height. There is no per-length activation height.
 - A replay rebuilds all DRC-20 state from genesis into shadow trees and swaps them in at the tip after checking the replayed blocks are still the chain.
-- The current rules include: transfer inscriptions spent as fee return to their sender; deploys above u64::MAX whole tokens are invalid; ticks match without regard to Unicode case; tickers are **1 to 6 UTF-8 bytes** (legacy tickers were exactly 4) and may not contain `|`, with the standard rules for every length, from block 4,600,000.
-- Compared with the legacy 4-byte index, the 1–6 byte rules add the 1–3, 5 and 6 byte tokens and leave out 4-byte ticks that contain `|`; all other 4-byte tokens and balances are untouched. The previous index keeps being served until the replay finishes.
+- The current rules include: transfer inscriptions spent as fee return to their sender; deploys above u64::MAX whole tokens are invalid; ticks match without regard to Unicode case; tickers are **1 to 6 UTF-8 bytes** (legacy tickers were exactly 4); 4-byte tickers allow any characters and the other lengths allow `A–Z a–z 0–9 -`, with the standard rules for every length, from block 4,600,000.
+- Compared with the legacy 4-byte index, the 1–6 byte rules add the 1–3, 5 and 6 byte tokens whose tickers use `A–Z a–z 0–9 -`. **Every 4-byte token and balance is untouched**, including ticks that contain `|`. The previous index keeps being served until the replay finishes.
+- Compared with the first 1–6 byte replay (any characters except `|`), the charset removes 623 non-ASCII 1–3, 5 and 6 byte tokens (about 1,074 holder slots; the largest are `㍿`, 220, and `ðOGI`, 62) and restores the 4-byte `|` tokens. Figures in §7 are from the first replay until it is re-run.
 
 ## 7. Verified mainnet figures (1–6 byte replay, 2026-12-12)
 
@@ -156,7 +161,7 @@ While a replay is running DRC-20 routes answer 503 "replay in progress" unless a
 
 ## 9. Conformance tests
 
-The reference indexer's unit tests cover: 1-byte through 6-byte deploy / mint / transfer, rejection of 7-byte and `|` ticks, decimals and scale enforcement, limit and supply enforcement (including the partial last mint), transfer lock vs. available balance, and redirect-to-sender on an empty destination. See `crates/indexer/src/lib.rs` (tests `drc20_*`).
+The reference indexer's unit tests cover: 1-byte through 6-byte deploy / mint / transfer, rejection of 7-byte ticks and of non-`A–Z a–z 0–9 -` characters outside 4 bytes, acceptance of 4-byte ticks with `|`, decimals and scale enforcement, limit and supply enforcement (including the partial last mint), transfer lock vs. available balance, and redirect-to-sender on an empty destination. See `crates/indexer/src/lib.rs` (tests `drc20_*`).
 
 ## 10. References
 

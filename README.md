@@ -14,12 +14,12 @@ DRC-20 is the fungible-token convention for [Doginals](https://thedoginalsexplor
 | | Legacy 4-byte | 1–6 byte |
 | --- | --- | --- |
 | Ticker length | exactly 4 UTF-8 bytes | **1 to 6 UTF-8 bytes** |
-| Ticker characters | any | any, except `\|` (used as a key separator by the indexer) |
+| Ticker characters | any | 4 bytes: any (unchanged). 1–3, 5, 6 bytes: `A–Z a–z 0–9 -` |
 | Case | case-insensitive | case-insensitive (unchanged) |
 | Rules per length | — | **the same standard rules for every length** |
 | Indexed from | block 4,600,000 | block 4,600,000 (full replay) |
 
-Nothing changes for existing 4-byte tokens: their deploys, mints, transfers and balances are indexed exactly as before. The new rule only makes the 1–3, 5 and 6 byte deployments that were already inscribed on Dogecoin visible, mintable and tradable.
+Nothing changes for existing 4-byte tokens: their deploys, mints, transfers and balances are indexed exactly as before, including tickers that contain `|`. The new rule only makes the 1–3, 5 and 6 byte deployments that were already inscribed on Dogecoin visible, mintable and tradable, as long as their tickers use `A–Z a–z 0–9 -`. That keeps out lookalikes such as `DOGI` spelled with a Cyrillic `о`, which a 4-byte-only index never had to deal with.
 
 ## Why 5-byte and 6-byte tickers
 
@@ -32,14 +32,15 @@ People were already deploying and minting 5-byte and 6-byte DRC-20 inscriptions 
 | Topic | BRC-20 (UniSat / BestInSlot) | DRC-20 (1–6 byte) |
 | --- | --- | --- |
 | 5-byte tickers | Supported, introduced with the `self_mint` deploy option | Supported |
-| 6-byte tickers | Supported, charset `^[A-Za-z0-9-]{6}$`, case-insensitive | Supported; any UTF-8 except `\|`, case-insensitive |
+| 6-byte tickers | Supported, charset `^[A-Za-z0-9-]{6}$`, case-insensitive | Supported, same charset, case-insensitive |
+| 1–3 and 5 byte charset | — | Same charset, `A–Z a–z 0–9 -` |
 | Self-mint (`self_mint`) | Deployer-only minting; mint must be a child of the deploy | **Not part of DRC-20.** The field is ignored; minting is public |
 | Pre-deploy / snipe protection (`predeploy`) | Required for 6-byte tickers, activates at a fixed height | **Not part of DRC-20.** There is no `predeploy` operation; first valid deploy wins |
 | Activation | New namespaces switch on at a height | **No activation height.** One rule set, applied from the first inscription block, 4,600,000 |
 | 4-byte tokens | Legacy namespace, unchanged | Unchanged |
 | 1–3 byte tickers | — | Accepted under the same rules |
 
-So DRC-20 follows UniSat/BRC-20 on the *ticker length* direction. It deliberately does **not** copy BRC-20's extra 5-byte self-mint, 6-byte charset or pre-deploy mechanisms; every length uses the standard DRC-20 deploy / mint / transfer rules.
+So DRC-20 follows UniSat/BRC-20 on the *ticker length* direction. It copies BRC-20's 6-byte charset, for every new length, and deliberately does **not** copy the 5-byte self-mint or pre-deploy mechanisms; every length uses the standard DRC-20 deploy / mint / transfer rules.
 
 ## Genesis: indexed from block 4,600,000
 
