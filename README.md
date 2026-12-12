@@ -1,6 +1,6 @@
 # DRC-20
 
-**DRC-20 — 1 to 6 byte tickers, indexed from genesis (block 4,600,000).**
+**DRC-20 — 4-byte tickers from genesis (block 4,600,000); 1, 2, 3, 5 and 6 byte tickers from activation height 6,495,900.**
 
 DRC-20 is the fungible-token convention for [Doginals](https://thedoginalsexplorer.com) on Dogecoin: JSON `deploy`, `mint` and `transfer` operations written as inscriptions. This repository is the written specification of the rules that [The Doginals Explorer](https://thedoginalsexplorer.com) and [DPAYMARKET](https://doginals.store) index and enforce, taken line by line from the reference indexer.
 
@@ -9,7 +9,7 @@ DRC-20 is the fungible-token convention for [Doginals](https://thedoginalsexplor
 - Live explorer and public API: <https://thedoginalsexplorer.com>
 - Mint and trade: <https://doginals.store>
 
-## What changed: 1–6 byte tickers
+## What changed: 1–6 byte tickers, activation height 6,495,900
 
 | | Legacy 4-byte | 1–6 byte |
 | --- | --- | --- |
@@ -17,9 +17,11 @@ DRC-20 is the fungible-token convention for [Doginals](https://thedoginalsexplor
 | Ticker characters | any | any, except `\|` (used as a key separator by the indexer) |
 | Case | case-insensitive | case-insensitive (unchanged) |
 | Rules per length | — | **the same standard rules for every length** |
-| Indexed from | block 4,600,000 | block 4,600,000 (full replay) |
+| Valid from | block 4,600,000 | 4-byte: block 4,600,000; 1, 2, 3, 5 and 6 byte: **block 6,495,900** |
 
-Nothing changes for existing 4-byte tokens: their deploys, mints, transfers and balances are indexed exactly as before. The new rule only makes the 1–3, 5 and 6 byte deployments that were already inscribed on Dogecoin visible, mintable and tradable.
+Nothing changes for existing 4-byte tokens: their deploys, mints, transfers and balances are indexed exactly as before.
+
+**Activation height: 6,495,900.** A deploy, mint or transfer naming a 1, 2, 3, 5 or 6 byte ticker counts only if it is inscribed at block height **≥ 6,495,900**. Any such operation inscribed before block 6,495,900 is **invalid and ignored**, so every 1–3, 5 and 6 byte token starts fresh at the activation height. The length is the ticker's UTF-8 byte length as inscribed, before case folding.
 
 ## Why 5-byte and 6-byte tickers
 
@@ -35,31 +37,33 @@ People were already deploying and minting 5-byte and 6-byte DRC-20 inscriptions 
 | 6-byte tickers | Supported, charset `^[A-Za-z0-9-]{6}$`, case-insensitive | Supported; any UTF-8 except `\|`, case-insensitive |
 | Self-mint (`self_mint`) | Deployer-only minting; mint must be a child of the deploy | **Not part of DRC-20.** The field is ignored; minting is public |
 | Pre-deploy / snipe protection (`predeploy`) | Required for 6-byte tickers, activates at a fixed height | **Not part of DRC-20.** There is no `predeploy` operation; first valid deploy wins |
-| Activation | New namespaces switch on at a height | **No activation height.** One rule set, applied from the first inscription block, 4,600,000 |
+| Activation | New namespaces switch on at a height | **Activation height 6,495,900** for 1, 2, 3, 5 and 6 byte tickers (anything earlier is invalid); 4-byte tickers from block 4,600,000 |
 | 4-byte tokens | Legacy namespace, unchanged | Unchanged |
 | 1–3 byte tickers | — | Accepted under the same rules |
 
 So DRC-20 follows UniSat/BRC-20 on the *ticker length* direction. It deliberately does **not** copy BRC-20's extra 5-byte self-mint, 6-byte charset or pre-deploy mechanisms; every length uses the standard DRC-20 deploy / mint / transfer rules.
 
-## Genesis: indexed from block 4,600,000
+## Genesis and activation
 
-The reference indexer reads every Dogecoin block from height **4,600,000** (the first inscription block) and replays all DRC-20 state from there with a single rule set. State is rebuilt in shadow trees and swapped in at the chain tip. The 1–6 byte update was a full replay from genesis (≈20.7 hours on mainnet) so that results do not depend on when an indexer started.
+The reference indexer reads every Dogecoin block from height **4,600,000** (the first inscription block). 4-byte tickers are valid from there. Tickers of 1, 2, 3, 5 and 6 bytes are valid only from block **6,495,900**; earlier operations on them are ignored, so the result does not depend on when an indexer started.
 
 ## Verified mainnet figures
 
-From the reference indexer's 1–6 byte replay and the live API (`GET /v1/drc20/tokens`), 2026-12-12:
+From the live API (`GET /v1/drc20/tokens`) at block 6,495,897, just before the activation height, 2026-12-12:
 
 | Ticker bytes | Tokens |
 | ---: | ---: |
-| 1 | 56 |
-| 2 | 767 |
-| 3 | 1,927 |
+| 1 | 0 |
+| 2 | 0 |
+| 3 | 0 |
 | 4 | 71,760 |
-| 5 | 525 |
-| 6 | 460 |
-| **Total** | **75,495** |
+| 5 | 0 (see note) |
+| 6 | 0 |
+| **Total** | **71,761** |
 
-Replay totals: **156,751,425** activity events recorded, **154,577,690** operations applied, **2,173,735** transfers settled. Mint status across all tokens: 58,423 fully minted, 13,935 minting, 3,137 unminted.
+Note: the live API lists one more token, `SUİ`, under 5 bytes because it counts the case-folded tick (`SUI` + U+0307). It was deployed as the 4-byte tick `SUİ`, so it is valid; the 31 mints that named the 5-byte form `sui̇` before the activation height are not counted (17 valid mints remain).
+
+Mint status across all tokens: 56,040 fully minted, 13,458 minting, 2,263 unminted.
 
 Re-check any time:
 

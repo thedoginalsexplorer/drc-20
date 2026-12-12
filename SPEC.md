@@ -1,18 +1,19 @@
 # DRC-20 Specification
 
 Status: live on Dogecoin mainnet. Ticker length: **1 to 6 UTF-8 bytes**.
-Genesis: **block 4,600,000**.
+Genesis: **block 4,600,000** (4-byte tickers). Activation height: **block 6,495,900** (1, 2, 3, 5 and 6 byte tickers).
 
 This document describes exactly what the reference indexer ([thedoginalsexplorer/indexers](https://github.com/thedoginalsexplorer/indexers), `crates/indexer/src/lib.rs` and `drc20_replay.rs`) accepts. Where it says "invalid", the operation is ignored: it does not change any balance and does not reserve a ticker. Key words MUST/MAY are used as in RFC 2119.
 
 ## 1. Motivation and relation to BRC-20
 
-BRC-20 (Bitcoin) began with 4-byte tickers and later added longer ones. UniSat's proposal [bp04](https://github.com/unisat-wallet/brc20-proposals/blob/main/bp04-self-mint/proposal.md) introduced 5-byte tickers (isolated from existing assets, ignored by indexers that are not ready), and BestInSlot's [proposal 001](https://github.com/bestinslot-xyz/brc20-proposals/blob/main/001-6-byte-namespace/index.md) introduced 6-byte tickers (see also the [BRC-20 reference](https://docs.brc20.build/protocol/brc20), "Namespace isolation"). 5-byte and 6-byte DRC-20 tokens were already being inscribed on Dogecoin, so DRC-20 accepts tickers of **1 to 6 UTF-8 bytes** and replays all history from genesis.
+BRC-20 (Bitcoin) began with 4-byte tickers and later added longer ones. UniSat's proposal [bp04](https://github.com/unisat-wallet/brc20-proposals/blob/main/bp04-self-mint/proposal.md) introduced 5-byte tickers (isolated from existing assets, ignored by indexers that are not ready), and BestInSlot's [proposal 001](https://github.com/bestinslot-xyz/brc20-proposals/blob/main/001-6-byte-namespace/index.md) introduced 6-byte tickers (see also the [BRC-20 reference](https://docs.brc20.build/protocol/brc20), "Namespace isolation"). 5-byte and 6-byte DRC-20 tokens were already being inscribed on Dogecoin, so DRC-20 accepts tickers of **1 to 6 UTF-8 bytes**: 4-byte tickers from genesis (4,600,000), and 1, 2, 3, 5 and 6 byte tickers from activation height **6,495,900**.
 
 Differences from BRC-20, stated explicitly:
 
 - DRC-20 has **no `self_mint`** option. The `self_mint` key, if present, is ignored; anyone may mint.
-- DRC-20 has **no `predeploy`** operation, no 6-byte charset restriction (only `|` is excluded) and **no activation height** per length.
+- DRC-20 has **no `predeploy`** operation and no 6-byte charset restriction (only `|` is excluded).
+- Activation: 1, 2, 3, 5 and 6 byte tickers activate at block **6,495,900**; any such deploy, mint or transfer inscribed earlier is invalid and ignored.
 - All ticker lengths follow the same deploy / mint / transfer rules.
 - 4-byte behavior is unchanged from the legacy 4-byte rule.
 
@@ -41,7 +42,8 @@ Unknown extra fields are ignored. Numbers must be written as strings (`"max":"21
 
 ### 3.1 Ticker
 
-- `tick` is measured in **UTF-8 bytes** exactly as inscribed (no trimming): **1 ≤ length ≤ 6**.
+- `tick` is measured in **UTF-8 bytes** exactly as inscribed (no trimming, before case folding): **1 ≤ length ≤ 6**.
+- A 4-byte tick is valid from block 4,600,000. A tick of 1, 2, 3, 5 or 6 bytes is valid only in an inscription at block height **≥ 6,495,900**; a deploy, mint or transfer naming one at a lower height is invalid and ignored (a transfer inscription that was never valid locks no balance, so moving it later settles nothing).
 - The character `|` is not allowed (the indexer uses it as a key separator).
 - There are no other character restrictions. Spaces and non-ASCII characters are allowed if the byte length fits.
 - Ticks are **case-insensitive**, including Unicode letters: the canonical form is `lowercase(tick)` followed by ASCII-uppercase. For example `φOG` and `ΦOG` are one token, and `dogi` / `DOGI` / `DogI` are one token (`DOGI`).
@@ -120,26 +122,27 @@ Activity events recorded per token (newest first): `deploy`, `mint`, `inscribe-t
 
 Implementation note (edge case): in the live block hook, a transfer inscription completed by a reveal chain that spans more than one transaction is settled to its own creating address immediately (net effect: no balance change, lock released), while the full replay tracks it until its first real spend. Both agree for the normal single-transaction transfer inscription, and the published figures come from the replay.
 
-## 6. Genesis and replay
+## 6. Genesis, activation and replay
 
-- **Genesis / first inscription height: 4,600,000.** The indexer reads every block from this height. There is no per-length activation height.
+- **Genesis / first inscription height: 4,600,000.** The indexer reads every block from this height. 4-byte tickers are valid from here.
+- **Activation height: 6,495,900** (`EXTENDED_TICK_ACTIVATION_HEIGHT`). 1, 2, 3, 5 and 6 byte tickers are valid only from this height.
 - A replay rebuilds all DRC-20 state from genesis into shadow trees and swaps them in at the tip after checking the replayed blocks are still the chain.
-- The current rules include: transfer inscriptions spent as fee return to their sender; deploys above u64::MAX whole tokens are invalid; ticks match without regard to Unicode case; tickers are **1 to 6 UTF-8 bytes** (legacy tickers were exactly 4) and may not contain `|`, with the standard rules for every length, from block 4,600,000.
-- Compared with the legacy 4-byte index, the 1–6 byte rules add the 1–3, 5 and 6 byte tokens and leave out 4-byte ticks that contain `|`; all other 4-byte tokens and balances are untouched. The previous index keeps being served until the replay finishes.
+- The current rules include: transfer inscriptions spent as fee return to their sender; deploys above u64::MAX whole tokens are invalid; ticks match without regard to Unicode case; tickers are **1 to 6 UTF-8 bytes** and may not contain `|`, with the standard rules for every length: 4-byte from block 4,600,000, other lengths from block 6,495,900.
+- Before block 6,495,900 the state equals the legacy 4-byte index except that 4-byte ticks containing `|` are left out. Ticks whose case-folded form has another length are judged by their length as inscribed.
 
-## 7. Verified mainnet figures (1–6 byte replay, 2026-12-12)
+## 7. Verified mainnet figures (block 6,495,897, just before activation, 2026-12-12)
 
 | Ticker bytes | Tokens |
 | ---: | ---: |
-| 1 | 56 |
-| 2 | 767 |
-| 3 | 1,927 |
+| 1 | 0 |
+| 2 | 0 |
+| 3 | 0 |
 | 4 | 71,760 |
-| 5 | 525 |
-| 6 | 460 |
-| **Total** | **75,495** |
+| 5 | 0 (see note) |
+| 6 | 0 |
+| **Total** | **71,761** |
 
-Replay: 156,751,425 activity events; 154,577,690 operations applied; 2,173,735 transfers settled; 74,359 s. Mint status: 58,423 completed, 13,935 minting, 3,137 unminted.
+Note: the live API lists one more token, `SUİ`, under 5 bytes because it counts the case-folded tick (`SUI` + U+0307). It was deployed as the 4-byte tick `SUİ`, so it is valid; the 31 mints that named the 5-byte form `sui̇` before the activation height are not counted (17 valid mints remain). Mint status: 56,040 completed, 13,458 minting, 2,263 unminted.
 
 ## 8. Public API (reference implementation)
 
@@ -156,7 +159,7 @@ While a replay is running DRC-20 routes answer 503 "replay in progress" unless a
 
 ## 9. Conformance tests
 
-The reference indexer's unit tests cover: 1-byte through 6-byte deploy / mint / transfer, rejection of 7-byte and `|` ticks, decimals and scale enforcement, limit and supply enforcement (including the partial last mint), transfer lock vs. available balance, and redirect-to-sender on an empty destination. See `crates/indexer/src/lib.rs` (tests `drc20_*`).
+The reference indexer's unit tests cover: 1-byte through 6-byte deploy / mint / transfer, the activation height (1, 2, 3, 5 and 6 byte operations ignored at 4,600,000 and 6,495,899 and valid from 6,495,900; 4-byte valid at every height), rejection of 7-byte and `|` ticks, decimals and scale enforcement, limit and supply enforcement (including the partial last mint), transfer lock vs. available balance, and redirect-to-sender on an empty destination. See `crates/indexer/src/lib.rs` (tests `drc20_*`).
 
 ## 10. References
 
