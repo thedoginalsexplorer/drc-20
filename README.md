@@ -56,12 +56,12 @@ From the live API (`GET /v1/drc20/tokens`) at block 6,495,897, just before the a
 | 1 | 0 |
 | 2 | 0 |
 | 3 | 0 |
-| 4 | 71,760 |
-| 5 | 0 (see note) |
+| 4 | 71,761 |
+| 5 | 0 |
 | 6 | 0 |
 | **Total** | **71,761** |
 
-Note: the live API lists one more token, `SUİ`, under 5 bytes because it counts the case-folded tick (`SUI` + U+0307). It was deployed as the 4-byte tick `SUİ`, so it is valid; the 31 mints that named the 5-byte form `sui̇` before the activation height are not counted (17 valid mints remain).
+The 4-byte count includes `SUİ` (deployed at block 4,721,310 as the 4-byte tick `SUİ`). The `bytes` filter and facets count each token by its tick length as deployed, so `SUİ` is listed under 4 bytes even though its case-folded tick (`SUI` + U+0307) is 5 bytes. The 31 mints that named the 5-byte form `sui̇` before the activation height are not counted (17 valid mints remain).
 
 Mint status across all tokens: 56,040 fully minted, 13,458 minting, 2,263 unminted.
 
