@@ -33,7 +33,7 @@ An inscription is a DRC-20 operation candidate when **all** hold:
 
 - content type **starts with** `text/plain` or `application/json` (so `text/plain;charset=utf-8` is accepted);
 - body is at least **40 bytes** long;
-- body is valid UTF-8 and parses as a single JSON value (the whole body; trailing garbage is invalid);
+- body is valid UTF-8 and parses as a single JSON value (the whole body; trailing garbage is invalid), as serde_json 1.x parses it with default settings: a lone surrogate escape (`"\ud800"`), a number that overflows f64 (`1e400`) or nesting deeper than 127 anywhere in the body, ignored fields included, makes it invalid; a duplicated key keeps its last value;
 - `"p"` is the string `"drc-20"` (exact, lowercase);
 - `"op"` is the string `"deploy"`, `"mint"` or `"transfer"` (exact, lowercase);
 - every field the operation requires is a JSON **string**.
@@ -49,6 +49,7 @@ Unknown extra fields are ignored. Numbers must be written as strings (`"max":"21
 - `|` is a separator in the indexer's storage keys. 4-byte ticks that contain it are kept by escaping it in the key (or keying on the hex of the canonical form); it is a storage detail, not a protocol rule.
 - Ticks are **case-insensitive**, including Unicode letters: the canonical form is `lowercase(tick)` followed by ASCII-uppercase. For example `φOG` and `ΦOG` are one token, and `dogi` / `DOGI` / `DogI` are one token (`DOGI`).
 - Every operation uses the canonical form; the token page and API fold the looked-up tick the same way.
+- A 4-byte tick and a tick of another length are **never the same token**, even when their canonical forms match. The Kelvin sign `K` (U+212A, 3 bytes) lowercases to ASCII `k`, so `Ka` (4 bytes) and `KA` (2 bytes) both fold to `KA`. The storage key includes the length class (4 bytes or not), so neither can erase the other.
 
 ### 3.2 Amounts
 
